@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Login | Aura POS</title>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+        .login-card { background: white; padding: 40px; border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); text-align: center; width: 350px; }
+        h2 { color: #1e293b; margin-bottom: 10px; }
+        input { width: 100%; padding: 15px; border: 2px solid #e2e8f0; border-radius: 12px; margin-bottom: 20px; font-size: 20px; text-align: center; box-sizing: border-box; }
+        .btn { width: 100%; padding: 15px; background: #3b82f6; color: white; border: none; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="login-card">
+    <h2>AURA PRO</h2>
+    <p>ඇතුල්වීමේ කේතය ලබා දෙන්න</p>
+    <input type="password" id="loginCode" placeholder="••••••" maxlength="12">
+    <button class="btn" onclick="processLogin()">LOGIN</button>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyClp_XaefAKtzPY1J2GyvOcjmlHEwCiQEw",
+        authDomain: "pos-system-81c46.firebaseapp.com",
+        projectId: "pos-system-81c46",
+        storageBucket: "pos-system-81c46.firebasestorage.app",
+        messagingSenderId: "923943066807",
+        appId: "1:923943066807:web:c4e6553ae8237d33f08132",
+        databaseURL: "https://pos-system-81c46-default-rtdb.asia-southeast1.firebasedatabase.app"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    async function processLogin() {
+        const code = document.getElementById('loginCode').value.trim();
+        if (!code) return alert("කෝඩ් එක ගහන්න!");
+
+        let myDeviceId = localStorage.getItem('myDeviceId');
+        if (!myDeviceId) {
+            myDeviceId = 'dev-' + Math.random().toString(36).substr(2, 9) + Date.now();
+            localStorage.setItem('myDeviceId', myDeviceId);
+        }
+
+        try {
+            const snapshot = await db.ref('access_codes/' + code).get();
+            if (snapshot.exists()) {
+                const data = snapshot.val();
+
+                if (data.deviceId && data.deviceId !== myDeviceId) {
+                    alert("මෙම කෝඩ් එක වෙනත් Device එකක ලොක් වී ඇත!");
+                    return;
+                }
+
+                await db.ref('access_codes/' + code).update({
+                    deviceId: myDeviceId,
+                    lastLogin: Date.now()
+                });
+
+                localStorage.setItem('userAuth', 'true');
+                localStorage.setItem('loginTime', Date.now());
+                localStorage.setItem('activeCode', code);
+                
+                window.location.href = 'index.html';
+            } else {
+                alert("වැරදි කේතයකි!");
+            }
+        } catch (e) { alert("Error: " + e.message); }
+    }
+</script>
+</body>
+</html>

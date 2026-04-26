@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Management | POS SYSTEM</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
+
+    <style>
+        :root { --primary: #1e293b; --accent: #3b82f6; --success: #10b981; --danger: #ef4444; --light: #f8fafc; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--light); color: var(--primary); }
+        .header { background: var(--primary); color: white; padding: 20px; text-align: center; }
+        .container { max-width: 1000px; margin: 30px auto; padding: 0 20px; }
+        .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); margin-bottom: 30px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+        input { padding: 12px; border: 2px solid #e2e8f0; border-radius: 8px; font-size: 15px; width: 100%; box-sizing: border-box; }
+        .btn { padding: 12px 25px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-add { background: var(--accent); color: white; width: 100%; margin-top: 15px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th { text-align: left; padding: 15px; background: #f1f5f9; color: #64748b; font-size: 13px; text-transform: uppercase; }
+        td { padding: 15px; border-bottom: 1px solid #f1f5f9; }
+        .stock-badge { padding: 5px 10px; border-radius: 5px; font-size: 12px; font-weight: bold; }
+        .low-stock { background: #fee2e2; color: var(--danger); }
+        .in-stock { background: #dcfce7; color: var(--success); }
+        .action-btn { background: none; border: none; cursor: pointer; font-weight: bold; margin-right: 10px; }
+        .edit-btn { color: var(--accent); }
+        .delete-btn { color: var(--danger); }
+        .back-link { display: inline-block; margin-bottom: 20px; text-decoration: none; color: var(--accent); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2 style="margin:0">POS SYSTEM - STOCK CONTROL</h2>
+</div>
+
+<div class="container">
+    <a href="index.html" class="back-link">← Back to Dashboard</a>
+
+    <div class="card">
+        <h3 id="formTitle">Add New Product</h3>
+        <div class="form-grid">
+            <div><label>Barcode</label><input type="text" id="pCode"></div>
+            <div><label>Product Name</label><input type="text" id="pName"></div>
+            <div><label>Price</label><input type="number" id="pPrice"></div>
+            <div><label>Quantity</label><input type="number" id="pQty"></div>
+        </div>
+        <button class="btn btn-add" id="saveBtn" onclick="saveProduct()">SAVE PRODUCT</button>
+    </div>
+
+    <div class="card">
+        <h3>Inventory List</h3>
+        <table>
+            <thead><tr><th>Code</th><th>Name</th><th>Price</th><th>Qty</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="inventoryBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // --- නවතම නිවැරදි කළ configuration එක ---
+    const firebaseConfig = {
+        apiKey: "AIzaSyClp_XaefAKtzPY1J2GyvOcjmlHEwCiQEw",
+        authDomain: "pos-system-81c46.firebaseapp.com",
+        projectId: "pos-system-81c46",
+        storageBucket: "pos-system-81c46.appspot.com",
+        messagingSenderId: "923943066807",
+        appId: "1:923943066807:web:c4e6553ae8237d33f08132",
+        // මෙතැනට අලුත් URL එක ඇතුළත් කළා
+        databaseURL: "https://pos-system-81c46-default-rtdb.asia-southeast1.firebasedatabase.app"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    let editKey = null;
+
+    // Load Data
+    db.ref('inventory').on('value', (snapshot) => {
+        const body = document.getElementById('inventoryBody');
+        body.innerHTML = '';
+        snapshot.forEach((child) => {
+            const p = child.val();
+            const k = child.key;
+            const status = (p.qty || 0) < 5 ? 'low-stock' : 'in-stock';
+            body.innerHTML += `<tr>
+                <td>${p.code}</td><td>${p.name}</td><td>${p.price}</td><td>${p.qty}</td>
+                <td><span class="stock-badge ${status}">${(p.qty || 0) < 5 ? 'Low' : 'OK'}</span></td>
+                <td>
+                    <button class="action-btn edit-btn" onclick="setEdit('${k}','${p.code}','${p.name}',${p.price},${p.qty})">Edit</button>
+                    <button class="action-btn delete-btn" onclick="delItem('${k}')">Delete</button>
+                </td>
+            </tr>`;
+        });
+    });
+
+    async function saveProduct() {
+        const code = document.getElementById('pCode').value;
+        const name = document.getElementById('pName').value;
+        const price = document.getElementById('pPrice').value;
+        const qty = document.getElementById('pQty').value;
+
+        if(!code || !name || !price || !qty) return alert("Fill all fields");
+
+        const data = { code, name, price: parseFloat(price), qty: parseInt(qty) };
+
+        try {
+            if(editKey) {
+                await db.ref('inventory/' + editKey).set(data);
+                editKey = null;
+                document.getElementById('saveBtn').innerText = "SAVE PRODUCT";
+            } else {
+                await db.ref('inventory').push(data);
+            }
+            document.querySelectorAll('input').forEach(i => i.value = '');
+            alert("Success!");
+        } catch(e) { alert("Firebase Error: " + e.message); }
+    }
+
+    function setEdit(k, c, n, p, q) {
+        editKey = k;
+        document.getElementById('pCode').value = c;
+        document.getElementById('pName').value = n;
+        document.getElementById('pPrice').value = p;
+        document.getElementById('pQty').value = q;
+        document.getElementById('saveBtn').innerText = "UPDATE PRODUCT";
+        window.scrollTo(0,0);
+    }
+
+    function delItem(k) { if(confirm("Delete?")) db.ref('inventory/' + k).remove(); }
+</script>
+</body>
+</html>

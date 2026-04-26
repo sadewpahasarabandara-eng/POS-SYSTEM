@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Billing Terminal | POS SYSTEM</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
+
+    <style>
+        :root {
+            --primary: #1e293b; --accent: #3b82f6; --success: #10b981; --danger: #ef4444; --light: #f8fafc;
+        }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--light); color: var(--primary); }
+        
+        .nav-bar { background: var(--primary); padding: 12px; text-align: center; }
+        .nav-bar a { color: white; text-decoration: none; margin: 0 15px; font-weight: bold; font-size: 14px; }
+        .nav-bar a:hover { color: var(--accent); }
+
+        .container { max-width: 900px; margin: 30px auto; padding: 20px; }
+        .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); }
+
+        .search-box { position: relative; display: flex; gap: 10px; margin-bottom: 20px; }
+        input { padding: 15px; border: 2px solid #e2e8f0; border-radius: 10px; font-size: 16px; transition: 0.3s; width: 100%; }
+        input:focus { outline: none; border-color: var(--accent); }
+        
+        .suggestions-list {
+            position: absolute; top: 100%; left: 0; right: 90px;
+            background: white; border: 1px solid #ddd; border-radius: 10px;
+            max-height: 200px; overflow-y: auto; z-index: 1000; box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+            display: none;
+        }
+        .suggestion-item { padding: 12px 15px; cursor: pointer; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; }
+        .suggestion-item:hover { background: #f8fafc; color: var(--accent); }
+        .suggestion-item span { color: #64748b; font-size: 12px; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th { text-align: left; padding: 12px; border-bottom: 2px solid #eee; color: #64748b; font-size: 14px; }
+        td { padding: 15px; border-bottom: 1px solid #f1f5f9; }
+
+        .qty-btn { background: #e2e8f0; border: none; padding: 5px 12px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .qty-btn:hover { background: #cbd5e1; }
+        
+        .total-area { text-align: right; margin-top: 30px; }
+        .grand-total { font-size: 40px; font-weight: 800; color: var(--accent); margin: 0; }
+
+        .btn-print { 
+            width: 100%; padding: 18px; background: var(--success); color: white; 
+            border: none; border-radius: 12px; font-size: 18px; font-weight: bold; 
+            cursor: pointer; margin-top: 20px; transition: 0.3s;
+        }
+        .btn-print:hover { background: #059669; transform: translateY(-2px); }
+
+        /* Print Settings */
+        @media print {
+            @page { margin: 0; }
+            .no-print { display: none !important; }
+            body { background: white; padding: 0; margin: 0; }
+            .container { margin: 0; padding: 5mm; width: 80mm; }
+            .card { box-shadow: none; border: none; padding: 0; }
+            .receipt-header { text-align: center; }
+            .receipt-footer { text-align: center; margin-top: 20px; border-top: 1px dashed #000; padding-top: 10px; }
+            table { font-size: 12px; width: 100%; }
+            .qty-btn, .remove-btn { display: none !important; }
+            .grand-total { font-size: 24px; color: black; }
+            th, td { padding: 8px 0; }
+            input[type="number"] { border: none; background: none; -webkit-appearance: none; margin: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="nav-bar no-print">
+    <a href="index.html">🏠 Home</a>
+    <a href="billing.html" style="color: var(--accent);">🛒 Billing</a>
+    <a href="inventory.html">📦 Inventory</a>
+    <a href="barcode.html">█║ Barcode</a>
+    <a href="reports.html">📊 Reports</a>
+</div>
+
+<div class="container">
+    <div class="receipt-header">
+        <h1 style="margin:0;">YOUR SHOP NAME</h1>
+        <p style="margin:5px;">YOUR SHOP LOCATION</p>
+        <p style="margin:5px;">Tel:PHONE NUMBER</p>
+        <p id="billIdDisplay" style="font-weight: bold; margin: 5px; font-size: 18px; color: #3b82f6;">Bill ID: #S0000</p>
+        <p id="billDateTime" style="font-size: 12px; margin: 5px;"></p>
+        <p style="margin-top: 10px; border-bottom: 1px dashed #000; padding-bottom: 10px;">WELCOME!</p>
+    </div>
+
+    <div class="card">
+        <div class="search-box no-print">
+            <div style="flex-grow: 1; position: relative;">
+                <input type="text" id="barcodeInput" placeholder="Scan Barcode or Type Name..." autofocus autocomplete="off">
+                <div id="suggestions" class="suggestions-list"></div>
+            </div>
+            <button class="qty-btn" onclick="addItemManually()" style="background: var(--accent); color: white; padding: 0 20px; width: 90px;">ADD</button>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>DESCRIPTION</th>
+                    <th style="text-align: center;">QTY</th>
+                    <th>PRICE</th>
+                    <th style="text-align: right;">TOTAL</th>
+                    <th class="no-print"></th>
+                </tr>
+            </thead>
+            <tbody id="billBody"></tbody>
+        </table>
+
+        <div class="total-area">
+            <p style="margin:0; color:#64748b;">NET PAYABLE (LKR)</p>
+            <h1 class="grand-total" id="grandTotal">0.00</h1>
+        </div>
+
+        <button class="btn-print no-print" onclick="processPrint()">PRINT RECEIPT (F2)</button>
+    </div>
+
+    <div class="receipt-footer">
+        <p style="margin:0; font-weight: bold;">THANK YOU, COME AGAIN!</p>
+        <small>System by: Aura Web Design</small>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyClp_XaefAKtzPY1J2GyvOcjmlHEwCiQEw",
+        authDomain: "pos-system-81c46.firebaseapp.com",
+        projectId: "pos-system-81c46",
+        storageBucket: "pos-system-81c46.firebasestorage.app",
+        messagingSenderId: "923943066807",
+        appId: "1:923943066807:web:c4e6553ae8237d33f08132",
+        databaseURL: "https://pos-system-81c46-default-rtdb.asia-southeast1.firebasedatabase.app"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let inventory = [];
+    let cart = [];
+    let nextBillId = "S0001";
+
+    // 1. සජීවීව Bill ID එක ගණනය කිරීම
+    db.ref('sales').on('value', (snapshot) => {
+        let count = snapshot.numChildren();
+        nextBillId = "S" + (count + 1).toString().padStart(4, '0');
+        document.getElementById('billIdDisplay').innerText = "Bill ID: #" + nextBillId;
+    });
+
+    // 2. සජීවීව Inventory එක කියවීම
+    db.ref('inventory').on('value', (snapshot) => {
+        inventory = [];
+        snapshot.forEach((child) => {
+            inventory.push({ key: child.key, ...child.val() });
+        });
+    });
+
+    const barcodeInput = document.getElementById('barcodeInput');
+    const suggestionsDiv = document.getElementById('suggestions');
+
+    barcodeInput.addEventListener('input', (e) => {
+        const val = e.target.value.toLowerCase().trim();
+        if (!val) { suggestionsDiv.style.display = 'none'; return; }
+        const filtered = inventory.filter(p => p.name.toLowerCase().includes(val) || p.code.toLowerCase().includes(val));
+        if (filtered.length > 0) {
+            suggestionsDiv.innerHTML = filtered.map(p => `
+                <div class="suggestion-item" onclick="selectItem('${p.code}')">
+                    <div><b>${p.name}</b><br><span>Code: ${p.code}</span></div>
+                    <div><b>Rs.${p.price}</b><br><span>Stock: ${p.qty}</span></div>
+                </div>
+            `).join('');
+            suggestionsDiv.style.display = 'block';
+        } else { suggestionsDiv.style.display = 'none'; }
+    });
+
+    barcodeInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            const code = barcodeInput.value.trim();
+            if (code) findAndAddItem(code);
+            barcodeInput.value = '';
+            suggestionsDiv.style.display = 'none';
+        }
+    });
+
+    function selectItem(code) {
+        findAndAddItem(code);
+        barcodeInput.value = '';
+        suggestionsDiv.style.display = 'none';
+        barcodeInput.focus();
+    }
+
+    function findAndAddItem(inputVal) {
+        let item = inventory.find(p => p.code === inputVal || p.name.toLowerCase() === inputVal.toLowerCase());
+        if (!item) { item = { code: inputVal, name: "Item (" + inputVal + ")", price: 0, qty: 9999 }; }
+        const existing = cart.find(c => c.code === item.code);
+        let currentInCart = existing ? existing.qty : 0;
+        if (item.qty > currentInCart) {
+            if (existing) { existing.qty += 1; } 
+            else { cart.push({ ...item, qty: 1 }); }
+            updateUI();
+            playBeep();
+        } else { alert("OUT OF STOCK!"); playBeep(200, 400); }
+    }
+
+    function updateUI() {
+        const body = document.getElementById('billBody');
+        let total = 0;
+        body.innerHTML = '';
+        cart.forEach((item, index) => {
+            const subtotal = item.price * item.qty;
+            total += subtotal;
+            body.innerHTML += `
+                <tr>
+                    <td>${item.name}</td>
+                    <td style="text-align: center;">
+                        <button class="qty-btn no-print" onclick="changeQty(${index}, -1)">-</button>
+                        <span style="margin: 0 10px;">${item.qty}</span>
+                        <button class="qty-btn no-print" onclick="changeQty(${index}, 1)">+</button>
+                    </td>
+                    <td><input class="no-print" type="number" value="${item.price}" onchange="updatePrice(${index}, this.value)" style="width:80px; padding:5px; border-radius:5px; border:1px solid #ddd;"> <span class="print-only">${item.price}</span></td>
+                    <td style="text-align: right;">${subtotal.toFixed(2)}</td>
+                    <td class="no-print" style="text-align: right;">
+                        <button class="remove-btn" onclick="removeItem(${index})" style="background:none; border:none; color:var(--danger); cursor:pointer; font-weight:bold;">X</button>
+                    </td>
+                </tr>
+            `;
+        });
+        document.getElementById('grandTotal').innerText = total.toFixed(2);
+    }
+
+    function updatePrice(index, newPrice) { cart[index].price = parseFloat(newPrice) || 0; updateUI(); }
+    function changeQty(index, amount) {
+        const itemInCart = cart[index];
+        const itemInStock = inventory.find(p => p.code === itemInCart.code) || {qty: 9999};
+        if (amount > 0) { if (itemInStock.qty > itemInCart.qty) { itemInCart.qty += amount; } else { alert("No more stock!"); } } 
+        else if (itemInCart.qty > 1) { itemInCart.qty += amount; }
+        updateUI();
+    }
+    function removeItem(index) { cart.splice(index, 1); updateUI(); }
+
+    async function processPrint() {
+        if (cart.length === 0) return alert("Cart is empty!");
+        const now = new Date();
+        const timeStr = now.toLocaleString();
+        document.getElementById('billDateTime').innerText = "Date/Time: " + timeStr;
+        const finalTotal = parseFloat(document.getElementById('grandTotal').innerText);
+
+        // 1. Stock Update
+        for (const cItem of cart) {
+            const invItem = inventory.find(x => x.code === cItem.code);
+            if (invItem && invItem.key) {
+                const newQty = invItem.qty - cItem.qty;
+                await db.ref('inventory/' + invItem.key).update({ qty: newQty });
+            }
+        }
+
+        // 2. Record Sale (ID එකත් සමඟ)
+        await db.ref('sales').push({
+            billId: "#" + nextBillId,
+            timestamp: timeStr,
+            amount: finalTotal,
+            items: cart
+        });
+        
+        window.print();
+        cart = []; 
+        updateUI();
+    }
+
+    function playBeep(freq = 880, dur = 100) {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        oscillator.start();
+        gainNode.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + dur/1000);
+        oscillator.stop(audioCtx.currentTime + dur/1000);
+    }
+
+    window.addEventListener('keydown', (e) => { if (e.key === 'F2') processPrint(); });
+</script>
+</body>
+</html>

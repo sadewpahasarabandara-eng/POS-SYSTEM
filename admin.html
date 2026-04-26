@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | Aura POS</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
+    
+    <style>
+        :root { --primary: #1e293b; --accent: #3b82f6; --danger: #ef4444; --light: #f8fafc; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--light); margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: auto; }
+        .admin-lock { background: white; padding: 40px; border-radius: 20px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.1); margin-top: 100px; }
+        .hidden { display: none; }
+        .card { background: white; padding: 25px; border-radius: 15px; margin-bottom: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        input { padding: 12px; border: 2px solid #e2e8f0; border-radius: 8px; width: 250px; margin-right: 10px; outline: none; }
+        button { padding: 12px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-add { background: var(--accent); color: white; }
+        .btn-reset { background: #f59e0b; color: white; padding: 6px 12px; font-size: 12px; }
+        .btn-del { background: var(--danger); color: white; padding: 6px 12px; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { text-align: left; padding: 15px; border-bottom: 1px solid #f1f5f9; }
+        .status-badge { padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: bold; }
+        .locked { background: #fee2e2; color: #b91c1c; }
+        .free { background: #dcfce7; color: #15803d; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="adminAuth" class="admin-lock">
+        <h2>Admin Portal</h2>
+        <p>Dashboard එකට ඇතුළු වීමට මුරපදය (Password) ඇතුළත් කරන්න</p>
+        <input type="password" id="adminPass" placeholder="••••••••">
+        <button class="btn-add" onclick="checkAdmin()">UNLOCK</button>
+    </div>
+
+    <div id="adminContent" class="hidden">
+        <div class="card">
+            <h2>Access Code Generator</h2>
+            <p style="color: #64748b; font-size: 14px;">නව පාරිභෝගිකයන් සඳහා Access Codes මෙතැනින් සාදන්න.</p>
+            <input type="text" id="newCode" placeholder="Enter Code (e.g. 112233)">
+            <button class="btn-add" onclick="generateCode()">ADD CODE</button>
+        </div>
+
+        <div class="card">
+            <h3>Current Access Codes</h3>
+            <table id="codesTable">
+                <thead>
+                    <tr>
+                        <th>Code</th>
+                        <th>Device Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="codesList"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 1. Firebase Configuration (ඔබේ සැබෑ Configuration එක මෙහි ඇති බව තහවුරු කරගන්න)
+    const firebaseConfig = {
+        apiKey: "AIzaSyClp_XaefAKtzPY1J2GyvOcjmlHEwCiQEw",
+        authDomain: "pos-system-81c46.firebaseapp.com",
+        projectId: "pos-system-81c46",
+        storageBucket: "pos-system-81c46.firebasestorage.app",
+        messagingSenderId: "923943066807",
+        appId: "1:923943066807:web:c4e6553ae8237d33f08132",
+        databaseURL: "https://pos-system-81c46-default-rtdb.asia-southeast1.firebasedatabase.app"
+    };
+
+    // 2. Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database(); // මෙතැනදී db නිවැරදිව initialize වේ.
+
+    // 3. Admin Authentication Check
+    function checkAdmin() {
+        const pass = document.getElementById('adminPass').value;
+        if (pass === "POS1@System") {
+            document.getElementById('adminAuth').classList.add('hidden');
+            document.getElementById('adminContent').classList.remove('hidden');
+            loadCodes(); // Password නිවැරදි නම් පමණක් දත්ත load කරයි.
+        } else {
+            alert("මුරපදය වැරදියි!");
+        }
+    }
+
+    // 4. Generate New Access Code
+    async function generateCode() {
+        const code = document.getElementById('newCode').value.trim();
+        if (!code) return alert("කේතයක් ඇතුළත් කරන්න!");
+
+        try {
+            await db.ref('access_codes/' + code).set({
+                deviceId: "",
+                lastLogin: ""
+            });
+            document.getElementById('newCode').value = '';
+            alert("කේතය සාර්ථකව ඇතුළත් කළා!");
+        } catch (e) { alert("දෝෂයකි: " + e.message); }
+    }
+
+    // 5. Load Active Codes from Firebase
+    function loadCodes() {
+        db.ref('access_codes').on('value', (snapshot) => {
+            const list = document.getElementById('codesList');
+            list.innerHTML = '';
+            
+            snapshot.forEach((child) => {
+                const data = child.val();
+                const code = child.key;
+                const isLocked = data.deviceId ? true : false;
+
+                const row = `
+                    <tr>
+                        <td><strong>${code}</strong></td>
+                        <td>
+                            <span class="status-badge ${isLocked ? 'locked' : 'free'}">
+                                ${isLocked ? 'Device Locked' : 'Available'}
+                            </span>
+                        </td>
+                        <td>
+                            <button class="btn-reset" onclick="resetDevice('${code}')">Reset Device</button>
+                            <button class="btn-del" onclick="deleteCode('${code}')">Delete</button>
+                        </td>
+                    </tr>
+                `;
+                list.insertAdjacentHTML('beforeend', row);
+            });
+        });
+    }
+
+    // 6. Reset Device Lock
+    function resetDevice(code) {
+        if(confirm(code + " කේතය වෙනත් උපකරණයක භාවිතා කිරීමට ඉඩ දෙන්නද?")) {
+            db.ref('access_codes/' + code).update({ deviceId: "" });
+        }
+    }
+
+    // 7. Delete Access Code
+    function deleteCode(code) {
+        if(confirm(code + " කේතය සම්පූර්ණයෙන්ම මකන්නද?")) {
+            db.ref('access_codes/' + code).remove();
+        }
+    }
+</script>
+
+</body>
+</html>

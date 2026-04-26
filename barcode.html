@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Barcode Label Maker | POS SYSTEM </title>
+    <style>
+        :root {
+            --primary: #1e293b; --accent: #3b82f6; --light: #f8fafc;
+        }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--light); color: var(--primary); }
+        
+        .header { background: var(--primary); color: white; padding: 20px; text-align: center; }
+        .container { max-width: 600px; margin: 30px auto; padding: 0 20px; }
+        
+        .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); text-align: center; }
+        
+        input { padding: 12px; border: 2px solid #e2e8f0; border-radius: 8px; font-size: 16px; width: 100%; box-sizing: border-box; margin-bottom: 15px; text-align: center; }
+        
+        .btn { 
+            padding: 12px 25px; border: none; border-radius: 8px; cursor: pointer; 
+            font-weight: bold; transition: 0.3s; width: 100%; font-size: 16px;
+        }
+        .btn-gen { background: var(--accent); color: white; margin-bottom: 10px; }
+        .btn-print { background: #1e293b; color: white; }
+
+        /* Barcode Preview Area */
+        .preview-area {
+            margin: 30px 0; padding: 20px; border: 1px dashed #cbd5e1;
+            display: flex; justify-content: center; align-items: center; min-height: 150px;
+        }
+
+        /* Label Design (2 x 1 inch scale) */
+        .label-sticker {
+            width: 50mm; height: 25mm; border: 1px solid #000;
+            background: white; padding: 5px; box-sizing: border-box;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .shop-name { font-size: 10px; font-weight: bold; text-transform: uppercase; margin-bottom: 2px; }
+        .price-tag { font-size: 14px; font-weight: 900; margin-top: 2px; }
+        
+        /* Barcode Lines Visual */
+        .barcode-visual { display: flex; align-items: flex-end; height: 35px; gap: 1px; margin: 5px 0; }
+        .bar { background: black; width: 2px; }
+
+        .back-link { display: inline-block; margin-bottom: 20px; text-decoration: none; color: var(--accent); font-weight: bold; }
+
+        /* Print Specifics for Label Printer */
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; }
+            .container { margin: 0; padding: 0; width: auto; }
+            .preview-area { border: none; padding: 0; margin: 0; }
+            .label-sticker { border: none; margin: 0; } /* ලේබල් ප්‍රින්ටරයේ ලේබලයට පමණක් ගැලපේ */
+        }
+    </style>
+</head>
+<body>
+
+<div class="header no-print">
+    <h2 style="margin:0">POS SYSTEM - BARCODE MAKER</h2>
+</div>
+
+<div class="container">
+    <a href="index.html" class="back-link no-print">← Back to Dashboard</a>
+
+    <div class="card no-print">
+        <h3>Create Barcode Sticker</h3>
+        <p style="font-size: 13px; color: #64748b;">Enter the product name, price, and code to create a barcode.</p>
+        
+        <input type="text" id="lbName" placeholder="Product Name (e.g. Anchor 400g)">
+        <input type="text" id="lbCode" placeholder="Barcode Number (e.g. 102938)">
+        <input type="text" id="lbPrice" placeholder="Price (LKR)">
+        
+        <button class="btn btn-gen" onclick="generateLabel()">GENERATE PREVIEW</button>
+    </div>
+
+    <div class="preview-area">
+        <div id="stickerBox" class="label-sticker">
+            <div class="shop-name">YOUR SHOP NAME</div>
+            <div id="dispName" style="font-size: 11px;">Product Name</div>
+            
+            <div class="barcode-visual" id="barcodeLines">
+                </div>
+            
+            <div id="dispCode" style="font-size: 10px; font-weight: bold; letter-spacing: 3px;">000000</div>
+            <div class="price-tag">Rs. <span id="dispPrice">0.00</span></div>
+        </div>
+    </div>
+
+    <button class="btn btn-print no-print" onclick="window.print()">PRINT STICKER (LABEL SIZE)</button>
+</div>
+
+<script>
+    function generateLabel() {
+        const name = document.getElementById('lbName').value || "Product Name";
+        const code = document.getElementById('lbCode').value || "000000";
+        const price = document.getElementById('lbPrice').value || "0.00";
+
+        // Update Text
+        document.getElementById('dispName').innerText = name;
+        document.getElementById('dispCode').innerText = code;
+        document.getElementById('dispPrice').innerText = parseFloat(price).toFixed(2);
+
+        // Generate Random Barcode Lines Visual
+        const lineContainer = document.getElementById('barcodeLines');
+        lineContainer.innerHTML = '';
+        
+        // සැබෑ බාර්කෝඩ් එකක පෙනුම ලබා ගැනීමට විවිධ පළලින් යුතු රේඛා 30ක් සාදමු
+        for (let i = 0; i < 35; i++) {
+            const bar = document.createElement('div');
+            bar.className = 'bar';
+            const width = Math.random() > 0.6 ? '3px' : '1.5px';
+            const height = (Math.random() * 10 + 25) + 'px';
+            bar.style.width = width;
+            bar.style.height = '30px'; // ස්ථාවර උසක්
+            lineContainer.appendChild(bar);
+        }
+    }
+</script>
+
+</body>
+</html>
